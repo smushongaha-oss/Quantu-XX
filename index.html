@@ -83,6 +83,7 @@ table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var
     <div><label>Risk : reward (TP)</label><select id="rr"><option value="1">1 : 1</option><option value="1.5">1 : 1.5</option><option value="2" selected>1 : 2</option><option value="3">1 : 3</option></select></div>
     <div><label>Stop loss distance</label><select id="slx"><option value="0.75">0.75 × ATR</option><option value="1" selected>1 × ATR</option><option value="1.5">1.5 × ATR</option><option value="2">2 × ATR</option></select></div>
   </div>
+  <div style="margin-top:8px"><label>Signals shown (highest score first)</label><select id="sigCap"><option value="5">Top 5</option><option value="10" selected>Top 10</option><option value="20">Top 20</option><option value="0">All signals</option></select></div>
   <div class="row" style="margin-top:8px">
     <button id="scanBtn">Scan all symbols</button>
     <label class="ck"><input type="checkbox" id="auto" checked> Auto 60s</label>
@@ -107,6 +108,7 @@ table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var
   <div class="mu" id="tgMsg" style="margin-top:6px">Token and chat IDs are saved only in this browser (localStorage), never in the page. The bot must be an admin of the channel and a member of the group. With auto-send on, each scan sends new signals (entry, TP, SL) and a follow-up when TP or SL is hit.</div>
 </div>
 
+<div id="sigCapNote" class="mu" style="margin:0 2px 6px;display:none"></div>
 <div id="signals"></div>
 <div class="mu empty" id="noSig" style="display:none">No signals at the current settings. Try another timeframe, market or press Scan all symbols.</div>
 
@@ -117,13 +119,13 @@ table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var
 
 <div class="card note">
   <b>How signals are built</b>
-  <div class="mu">Last 200 candles of the chosen timeframe. <b>BUY</b>: EMA 9 above EMA 21 (+35), price above EMA 9 (+20), RSI(14) strong (+20, or +5 if overbought), MACD above signal (+15, or +6 if turning up), fresh EMA cross (+10). <b>SELL</b> is the mirror. A signal needs a score of 55+; weaker setups show HOLD. Entry = last close; stop loss = 1 × ATR(14) (or the chosen multiple); take profit = R:R × stop distance. Live prices are Deriv ticks; TP HIT / SL HIT is tracked from the scan price. Signals are a mechanical indicator reading, not a prediction, and nothing here is financial advice — synthetic indices are generated and can move against any signal.</div>
+  <div class="mu">Last 200 candles of the chosen timeframe. <b>BUY</b> needs EMA 9 above EMA 21, MACD histogram above zero, RSI(14) between 52 and 78, and a <b>fresh trigger</b> within the last 2 candles: EMA 9/21 cross up, MACD histogram flipping positive, or close breaking the prior 20-bar high. <b>SELL</b> is the mirror (EMA 9 below 21, histogram below zero, RSI 22–48, cross down / flip negative / 20-bar low break). Score: trend +25, close vs EMA 9 +15, RSI 52–70 +20 (70–78 +10), histogram +25 (+5 while expanding), cross +10, MACD flip +5, breakout +10 (SELL mirrored). A signal needs a score of 65+ and the full trigger set; weaker setups show HOLD in the all-symbols table. Entry = last close; stop loss = 1 × ATR(14) (or the chosen multiple); take profit = R:R × stop distance. The page shows the top signals by score (default 10; change with “Signals shown”); live ticks and TP HIT / SL HIT tracking run on the top 10 signals overall to stay well inside the Deriv feed's subscription limit. Signals are a mechanical indicator reading, not a prediction, and nothing here is financial advice — synthetic indices are generated and can move against any signal.</div>
 </div>
 
 <script>
 const $=id=>document.getElementById(id);
 const PUB='wss://api.derivws.com/trading/v1/options/ws/public';
-const SCAN_CONC=6, REQ_TIMEOUT=12000, MIN_SCORE=55, AUTO_SEC=60, CANDLES=200, MIN_CANDLES=60;
+const SCAN_CONC=6, REQ_TIMEOUT=12000, MIN_SCORE=65, AUTO_SEC=60, CANDLES=200, MIN_CANDLES=60, MAX_TICK_SUBS=10;
 const MKT_NAMES={synthetic_index:'Synthetics',forex:'Forex',indices:'Indices',commodities:'Commodities',cryptocurrency:'Crypto'};
 const TF_LABEL={'60':'1m','300':'5m','900':'15m','1800':'30m','3600':'1h'};
 
@@ -164,30 +166,40 @@ function levelsFor(side,entry,atr,opt){
   const risk=opt.slMult*atr, rew=opt.rr*risk;
   return side==='BUY'?{tp:entry+rew,sl:entry-risk}:{tp:entry-rew,sl:entry+risk};
 }
-/* score both sides; signal only when best side >= opt.minScore */
+/* score both sides; BUY/SELL only when the full trigger gate passes and score >= opt.minScore */
 function analyze(candles,opt){
   const cs=cleanCandles(candles);
   if(cs.length<MIN_CANDLES)return null;
   const c=cs.map(k=>k.close), n=c.length, last=c[n-1];
   const e9=emaArr(c,9), e21=emaArr(c,21), rsi=rsiArr(c,14), atr=atrArr(cs,14), hist=macdArr(c);
   const e9v=e9[n-1], e21v=e21[n-1], rv=rsi[n-1], av=atr[n-1], hv=hist[n-1], hp=hist[n-2];
-  const upX=crossed(e9,e21,true,3), dnX=crossed(e9,e21,false,3);
+  const upX=crossed(e9,e21,true,2), dnX=crossed(e9,e21,false,2);
+  const zeros=hist.map(()=>0);
+  const mUp=crossed(hist,zeros,true,2), mDn=crossed(hist,zeros,false,2);
+  const hh=Math.max.apply(null,c.slice(-21,-1)), ll=Math.min.apply(null,c.slice(-21,-1));
+  const brkUp=last>hh, brkDn=last<ll;
+  const buyG=e9v>e21v&&hv>0&&rv>=52&&rv<=78&&(upX||mUp||brkUp);
+  const sellG=e9v<e21v&&hv<0&&rv<=48&&rv>=22&&(dnX||mDn||brkDn);
   let bs=0,ss=0; const br=[],sr=[];
-  if(e9v>e21v){bs+=35;br.push('EMA9 above EMA21')}
-  if(last>e9v){bs+=20;br.push('price above EMA9')}
-  if(rv>80){bs+=5;br.push('RSI '+rv.toFixed(0)+' overbought')} else if(rv>=55){bs+=20;br.push('RSI '+rv.toFixed(0)+' strong')} else if(rv>=50){bs+=12;br.push('RSI '+rv.toFixed(0)+' above 50')}
-  if(hv>0){bs+=15;br.push('MACD above signal line')} else if(hv>hp){bs+=6;br.push('MACD rising')}
+  if(e9v>e21v){bs+=25;br.push('EMA9 above EMA21')}
+  if(last>e9v){bs+=15;br.push('close above EMA9')}
+  if(rv>=52&&rv<=70){bs+=20;br.push('RSI '+rv.toFixed(0)+' in trend zone')} else if(rv>70&&rv<=78){bs+=10;br.push('RSI '+rv.toFixed(0)+' high')}
+  if(hv>0){bs+=25;br.push('MACD above zero'); if(hv>hp)bs+=5}
   if(upX){bs+=10;br.push('fresh EMA cross up')}
-  if(e9v<e21v){ss+=35;sr.push('EMA9 below EMA21')}
-  if(last<e9v){ss+=20;sr.push('price below EMA9')}
-  if(rv<20){ss+=5;sr.push('RSI '+rv.toFixed(0)+' oversold')} else if(rv<=45){ss+=20;sr.push('RSI '+rv.toFixed(0)+' weak')} else if(rv<=50){ss+=12;sr.push('RSI '+rv.toFixed(0)+' below 50')}
-  if(hv<0){ss+=15;sr.push('MACD below signal line')} else if(hv<hp){ss+=6;sr.push('MACD falling')}
+  if(mUp){bs+=5;br.push('MACD flipped positive')}
+  if(brkUp){bs+=10;br.push('20-bar high breakout')}
+  if(e9v<e21v){ss+=25;sr.push('EMA9 below EMA21')}
+  if(last<e9v){ss+=15;sr.push('close below EMA9')}
+  if(rv>=30&&rv<=48){ss+=20;sr.push('RSI '+rv.toFixed(0)+' in trend zone')} else if(rv>=22&&rv<30){ss+=10;sr.push('RSI '+rv.toFixed(0)+' low')}
+  if(hv<0){ss+=25;sr.push('MACD below zero'); if(hv<hp)ss+=5}
   if(dnX){ss+=10;sr.push('fresh EMA cross down')}
+  if(mDn){ss+=5;sr.push('MACD flipped negative')}
+  if(brkDn){ss+=10;sr.push('20-bar low breakdown')}
   const score=Math.min(100,Math.round(Math.max(bs,ss)));
   const hasRange=av>0;
   let side=null;
-  if(hasRange&&bs>=ss&&bs>=opt.minScore)side='BUY';
-  else if(hasRange&&ss>bs&&ss>=opt.minScore)side='SELL';
+  if(hasRange&&buyG&&bs>=ss&&bs>=opt.minScore)side='BUY';
+  else if(hasRange&&sellG&&ss>bs&&ss>=opt.minScore)side='SELL';
   return {side:side,score:score,entry:last,rsi:rv,atr:av,ema9:e9v,ema21:e21v,reasons:side?(side==='BUY'?br:sr):(bs>=ss?br:sr),hasRange:hasRange,closes:c};
 }
 
@@ -278,7 +290,7 @@ function updCard(s){
 }
 
 /* ---------- telegram ---------- */
-const TG_API='https://api.telegram.org/bot', TG_KEY='deriv_sig_tg_v1', TG_GAP=650, TG_RESEND_MS=45*60000, TG_MAX=8;
+const TG_API='https://api.telegram.org/bot', TG_KEY='deriv_sig_tg_v1', TG_GAP=650, TG_RESEND_MS=45*60000, TG_MAX=5;
 let tgQueue=[], tgBusy=false, tgStat=null;
 const tgSent={};
 const tgEsc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -347,9 +359,8 @@ async function tgRun(){
 function tgDispatchSigs(tf){
   const cfg=tgCfg(); if(!cfg.auto||!tgReady())return;
   const now=Date.now();
-  const list=Object.keys(S.sigs).map(k=>S.sigs[k]).sort((a,b)=>b.score-a.score||a.sym.localeCompare(b.sym));
   let n=0;
-  for(const s of list){
+  for(const s of allSigs()){
     if(n>=TG_MAX)break;
     const k=s.sym+'|'+s.side+'|'+tf, t=tgSent[k];
     if(t&&now-t<TG_RESEND_MS)continue;
@@ -436,17 +447,19 @@ function onCandles(info,h){
 }
 function finishScan(sock){
   S.done=true; S.lastScan=Date.now();
-  const syms=Object.keys(S.sigs);
-  for(const sym of syms)ask(sock,{ticks:sym,subscribe:1},8000).catch(()=>{});
+  const all=allSigs();
+  for(const s of all.slice(0,MAX_TICK_SUBS))ask(sock,{ticks:s.sym,subscribe:1},8000).catch(()=>{});
   nextScanAt=Date.now()+AUTO_SEC*1000;
-  setStatus('Scanned '+S.scanned+'/'+S.total+' symbols · '+syms.length+' signal'+(syms.length===1?'':'s')+(S.errors?' · '+S.errors+' unavailable':''),'ok');
+  setStatus('Scanned '+S.scanned+'/'+S.total+' symbols · '+all.length+' signal'+(all.length===1?'':'s')+(S.errors?' · '+S.errors+' unavailable':''),'ok');
   renderAll();
   tgDispatchSigs(S.scanTf);
 }
 
 /* ---------- render ---------- */
 function passMarket(m){ const f=$('mkt').value; return f==='all'||!f||m===f; }
-function sigList(){ return Object.keys(S.sigs).map(k=>S.sigs[k]).filter(s=>passMarket(s.market)).sort((a,b)=>b.score-a.score||a.sym.localeCompare(b.sym)); }
+function allSigs(){ return Object.keys(S.sigs).map(k=>S.sigs[k]).sort((a,b)=>b.score-a.score||a.sym.localeCompare(b.sym)); }
+function capN(){ const v=+$('sigCap').value; return v>0?v:0; }
+function sigList(){ const f=allSigs().filter(s=>passMarket(s.market)), c=capN(); return c?f.slice(0,c):f; }
 function sparkSvg(vals,side){
   const a=(vals||[]).slice(-40); if(a.length<2)return '';
   let mn=Math.min.apply(null,a), mx=Math.max.apply(null,a); const r=(mx-mn)||1;
@@ -468,14 +481,19 @@ function cardHtml(s){
   '</div>';
 }
 function renderSignals(){
-  const list=sigList(), box=$('signals'); if(!box)return;
+  const full=allSigs().filter(s=>passMarket(s.market)), c=capN(), list=c?full.slice(0,c):full, box=$('signals'); if(!box)return;
   box.innerHTML=list.map(cardHtml).join('');
   const ns=$('noSig'); if(ns)ns.style.display=(S.done&&list.length===0)?'':'none';
+  const nt=$('sigCapNote');
+  if(nt){
+    if(full.length>list.length){ nt.textContent='Showing top '+list.length+' of '+full.length+' signals by score · live TP/SL tracking on top '+Math.min(allSigs().length,MAX_TICK_SUBS); nt.style.display=''; }
+    else nt.style.display='none';
+  }
 }
 function renderSummary(){
   let sc=0; for(const k in S.rows){ const r=S.rows[k]; if(!r.err&&passMarket(r.info.market))sc++; }
-  const list=sigList(), buy=list.filter(s=>s.side==='BUY').length;
-  let tp=0,sl=0; for(const k in S.sigs){ const s=S.sigs[k]; if(passMarket(s.market)){ if(s.hit==='TP')tp++; else if(s.hit==='SL')sl++; } }
+  const list=allSigs().filter(s=>passMarket(s.market)), buy=list.filter(s=>s.side==='BUY').length;
+  let tp=0,sl=0; for(const s of list){ if(s.hit==='TP')tp++; else if(s.hit==='SL')sl++; }
   $('cScan').textContent=sc; $('cSig').textContent=list.length; $('cBuy').textContent=buy; $('cSell').textContent=list.length-buy;
   $('cHit').textContent=tp+'/'+sl;
   $('lastScan').textContent=S.lastScan?'Last scan '+hms(S.lastScan):'Not scanned yet';
@@ -534,6 +552,7 @@ $('mkt').onchange=()=>renderAll();
 $('rr').onchange=rebuildSigs;
 $('slx').onchange=rebuildSigs;
 $('showAll').onchange=()=>renderAll();
+$('sigCap').onchange=()=>renderAll();
 $('auto').onchange=()=>{ if($('auto').checked)nextScanAt=Date.now()+AUTO_SEC*1000; updateCountdown(); };
 $('tgTest').onclick=tgTest;
 ['tgToken','tgChannel','tgGroup','tgAuto'].forEach(id=>{
