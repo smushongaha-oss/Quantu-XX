@@ -3,117 +3,426 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Deriv Over/Under Auto</title>
+<title>Deriv Signal Scanner</title>
 <style>
-:root{--bg:#0e1014;--card:#171a21;--line:#272b35;--tx:#e8eaf0;--mu:#8b92a3;--up:#4c8dff;--dn:#ff5d6c;--ok:#2fc48d}
+:root{--bg:#0e1014;--card:#171a21;--line:#272b35;--tx:#e8eaf0;--mu:#8b92a3;--up:#4c8dff;--dn:#ff5d6c;--ok:#2fc48d;--warn:#ffc857}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;padding:12px;max-width:620px;margin:auto}
-h1{font-size:17px;margin:0}
-.tag{color:#ffc857;font-size:12px;margin:2px 0 10px}
+body{margin:0 auto;background:var(--bg);color:var(--tx);font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px;max-width:640px}
+h1{font-size:18px;margin:0}
+.tag{color:var(--warn);font-size:12px;margin:3px 0 10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
-.row{display:flex;justify-content:space-between;padding:3px 0;gap:8px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 0}
 .mu{color:var(--mu);font-size:12px}
-.big{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mu);margin-right:6px;vertical-align:middle}
+.dot.ok{background:var(--ok)}.dot.wait{background:var(--warn)}.dot.err{background:var(--dn)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:#0b0f17;border:1px solid var(--line);border-radius:20px;padding:3px 9px;font-size:12px;color:var(--mu);font-variant-numeric:tabular-nums}
+.chip b{color:var(--tx)}
+.chip.buy b{color:#3fe08f}.chip.sell b{color:#ff7b87}
+.grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 label{font-size:11px;color:var(--mu);display:block}
-input,select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:6px;font-size:14px}
-button{flex:1;border-radius:8px;padding:11px;font-weight:700;font-size:14px;color:#fff;background:#333947;border:0}
-#go{background:var(--ok)}
-.pos{color:var(--up)}.neg{color:var(--dn)}
-#log{max-height:200px;overflow:auto;font-size:12px;font-variant-numeric:tabular-nums}
-.dg{display:inline-block;min-width:21px;text-align:center;margin:1px;padding:2px 0;border-radius:4px;background:#0b0f17;border:1px solid var(--line);font-variant-numeric:tabular-nums;font-weight:700}
-.dg.win{background:#12301f;border-color:#1f5c39;color:#3fe08f}
-.dg.last{outline:2px solid var(--up)}
+select,input[type=number]{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:7px 6px;font-size:14px}
+button{flex:1;border:0;border-radius:8px;padding:11px;font-weight:700;font-size:14px;color:#fff;background:var(--ok)}
+button:disabled{opacity:.6}
+.ck{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);flex:0 0 auto;white-space:nowrap}
+.ck input{width:auto;margin:0}
+.empty{text-align:center;padding:14px 6px}
+.sig{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--mu);border-radius:10px;padding:9px 11px;margin-bottom:9px}
+.sig.buy{border-left-color:#2fc48d}
+.sig.sell{border-left-color:#ff5d6c}
+.sig.hit-tp{box-shadow:0 0 0 1px #1f5c39 inset;background:#14241c}
+.sig.hit-sl{box-shadow:0 0 0 1px #6b2530 inset;background:#251318}
+.sh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.nm{font-weight:700;font-size:13px}
+.code{color:var(--mu);font-size:11px;font-family:ui-monospace,Menlo,monospace}
+.badge{font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;letter-spacing:.4px}
+.b-buy{background:#12301f;color:#3fe08f;border:1px solid #1f5c39}
+.b-sell{background:#341318;color:#ff7b87;border:1px solid #6b2530}
+.stt{margin-left:auto;font-size:11px;font-weight:700;color:var(--warn);white-space:nowrap}
+.hit-tp .stt{color:#3fe08f}.hit-sl .stt{color:#ff5d6c}
+.pxrow{display:flex;align-items:center;gap:8px;margin:6px 0 4px}
+.pxv{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.sp{flex:1;height:26px;min-width:70px}
+.lvl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}
+.lvl b{font-size:15px;font-variant-numeric:tabular-nums;display:block}
+.lvl label{margin-bottom:1px}
+.pos{color:#3fe08f}.neg{color:#ff6b78}
+.bar{height:5px;background:#0b0f17;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#2fc48d,#4c8dff)}
+.hit-sl .bar i{background:#ff5d6c}
+.meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:var(--mu);margin-top:6px;font-variant-numeric:tabular-nums}
+.meta b{color:var(--tx)}
+.tblwrap{max-height:420px;overflow:auto;margin-top:6px}
 table.tg{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
-table.tg th,table.tg td{text-align:left;padding:3px 4px;border-bottom:1px solid var(--line)}
-table.tg th{color:var(--mu);font-weight:600}
-.dsg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:4px 0 8px}
-.ds{text-align:center;background:#0b0f17;border:1px solid var(--line);border-radius:6px;padding:4px 0}
-.ds b{display:block;font-size:15px}
-.ds span{font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
-.ds.hot{border-color:#1f5c39;background:#12301f}.ds.hot span{color:#3fe08f}
-.ds.cold{border-color:#6b2530;background:#2b1218}.ds.cold span{color:#ff5d6c}
+table.tg th,table.tg td{text-align:left;padding:4px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var(--card)}
+.note b{font-size:13px}
+.note .mu{margin-top:4px;line-height:1.45}
 </style>
 </head>
 <body>
-<h1>Deriv Over/Under Auto</h1>
-<div class="tag" id="tag"></div>
+<h1>Deriv Signal Scanner</h1>
+<div class="tag" id="tag">Signal-only dashboard for all Deriv symbols — entry, take profit and stop loss. No orders are placed. Data: Deriv public feed.</div>
 
 <div class="card">
-  <label>Mode</label><select id="mode"><option value="paper">Paper (no orders)</option><option value="demo">Deriv DEMO account</option><option value="real">Deriv LIVE account (real money)</option></select>
-  <div id="dbox" style="display:none;margin-top:8px">
-    <div class="grid">
-      <div><label>App ID (from developers.deriv.com – PAT app)</label><input id="app" autocomplete="off" placeholder="new App ID"></div>
-      <div style="grid-column:span 2"><label>API token (PAT, trade scope)</label><input id="pat" type="password" autocomplete="off" placeholder="paste token"></div>
-    </div>
-    <div class="mu" id="cost" style="margin-top:6px">Targets, tick duration and stake are in the settings below. Each trade shows the live payout from Deriv here after the first quote.</div>
-    <div class="row"><button id="closeAll">Close all Deriv trades</button></div>
+  <div class="row"><span><i id="dot" class="dot"></i><span id="status">Starting…</span></span><span class="mu" id="countdown"></span></div>
+  <div class="chips">
+    <span class="chip">Scanned <b id="cScan">0</b></span>
+    <span class="chip">Signals <b id="cSig">0</b></span>
+    <span class="chip buy">Buy <b id="cBuy">0</b></span>
+    <span class="chip sell">Sell <b id="cSell">0</b></span>
+    <span class="chip">TP/SL hit <b id="cHit">0/0</b></span>
   </div>
 </div>
 
 <div class="card">
-  <div class="row"><span class="mu" id="status">Stopped</span><span class="mu" id="quote">--</span></div>
-  <div class="big" id="float">0.00 USD</div>
-  <div class="row"><span>Balance</span><b id="bal">--</b></div>
-  <div class="row"><span>Equity</span><b id="eq">--</b></div>
-  <div class="mu" id="gate" style="margin-top:4px"></div>
-</div>
-
-<div class="card"><div class="mu">Open positions</div><div id="open"></div></div>
-
-<div class="card">
-  <div class="grid">
-    <div><label>Trades</label><b id="n">0</b></div>
-    <div><label>Wins / losses</label><b id="wl">0 / 0</b></div>
-    <div><label>Win rate</label><b id="wr">--</b></div>
-    <div><label>Net P/L</label><b id="net">0.00</b></div>
-    <div><label>Max drawdown</label><b id="dd">0.00</b></div>
-    <div><label>Staked</label><b id="sp">0.00</b></div>
-    <div><label>Skipped (stats filter)</label><b id="skip">0</b></div>
+  <div class="grid2">
+    <div><label>Timeframe</label><select id="tf"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option></select></div>
+    <div><label>Market</label><select id="mkt"><option value="all">All markets</option></select></div>
+    <div><label>Risk : reward (TP)</label><select id="rr"><option value="1">1 : 1</option><option value="1.5">1 : 1.5</option><option value="2" selected>1 : 2</option><option value="3">1 : 3</option></select></div>
+    <div><label>Stop loss distance</label><select id="slx"><option value="0.75">0.75 × ATR</option><option value="1" selected>1 × ATR</option><option value="1.5">1.5 × ATR</option><option value="2">2 × ATR</option></select></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="scanBtn">Scan all symbols</button>
+    <label class="ck"><input type="checkbox" id="auto" checked> Auto 60s</label>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <label class="ck"><input type="checkbox" id="showAll"> Show all scanned symbols</label>
+    <span class="mu" id="lastScan">Not scanned yet</span>
   </div>
 </div>
 
-<div class="card">
-  <div class="row"><span class="mu">Last digits (newest on the right)</span><span class="mu" id="digNow">digit --</span></div>
-  <div id="digStrip" style="margin:4px 0 8px"><span class="mu">waiting for ticks…</span></div>
-  <div class="mu" id="statHdr">Digit stats · last 1000 ticks (like dtrader's Last digit prediction: highest green, lowest red)</div>
-  <div id="digStat" class="dsg"></div>
-  <table class="tg" id="tg"></table>
-  <div class="mu" id="be" style="margin-top:8px"></div>
+<div id="signals"></div>
+<div class="mu empty" id="noSig" style="display:none">No signals at the current settings. Try another timeframe, market or press Scan all symbols.</div>
+
+<div class="card" id="allCard" style="display:none">
+  <div class="mu">All scanned symbols · ranked by score</div>
+  <div class="tblwrap"><table class="tg" id="allTbl"></table></div>
 </div>
 
-<div class="card" id="scanCard">
-  <div class="mu" id="scanHdr">Instrument scan · ranks watched symbols by stats edge, trades only the best</div>
-  <table class="tg" id="scanTbl"></table>
+<div class="card note">
+  <b>How signals are built</b>
+  <div class="mu">Last 200 candles of the chosen timeframe. <b>BUY</b>: EMA 9 above EMA 21 (+35), price above EMA 9 (+20), RSI(14) strong (+20, or +5 if overbought), MACD above signal (+15, or +6 if turning up), fresh EMA cross (+10). <b>SELL</b> is the mirror. A signal needs a score of 55+; weaker setups show HOLD. Entry = last close; stop loss = 1 × ATR(14) (or the chosen multiple); take profit = R:R × stop distance. Live prices are Deriv ticks; TP HIT / SL HIT is tracked from the scan price. Signals are a mechanical indicator reading, not a prediction, and nothing here is financial advice — synthetic indices are generated and can move against any signal.</div>
 </div>
-
-<div class="card">
-  <div class="grid">
-    <div><label>Scan symbols</label><select id="scan"><option value="1s">1s synthetics (8) – pick best</option><option value="off">Off – single symbol</option><option value="all">All tradable synthetics (19)</option></select></div>
-    <div><label>Symbol (used when Scan = Off)</label><input id="sym" list="symlist" value="1HZ10V" autocomplete="off" spellcheck="false"></div>
-    <div><label>Price source (paper)</label><select id="src"><option value="live">Deriv public feed (ticks)</option><option value="test">Random test digits</option></select></div>
-    <div><label>Side</label><select id="side"><option value="over">Over</option><option value="under">Under</option></select></div>
-    <div><label>Targets (e.g. 7,8)</label><input id="targets" value="7,8" autocomplete="off" spellcheck="false"></div>
-    <div><label>Duration (ticks)</label><input id="dur" type="number" min="1" max="10" step="1" value="1"></div>
-    <div><label>Stake (USD)</label><input id="stake" type="number" step="0.1" value="2"></div>
-    <div><label>Max open</label><input id="max" type="number" value="1"></div>
-    <div><label>Loss limit (USD)</label><input id="lim" type="number" value="50"></div>
-    <div><label>Profit target (USD, 0 = off)</label><input id="tpSess" type="number" step="0.1" value="0"></div>
-    <div><label>Cooldown (seconds)</label><input id="cd" type="number" step="0.5" value="0"></div>
-    <div><label>Target pick</label><select id="pick"><option value="stats">Stats: best recent edge (uses % table)</option><option value="rotate">Rotate through targets</option><option value="hot">Hottest (recent hits vs chance)</option><option value="first">First target only</option></select></div>
-    <div><label>Stats window (ticks, 100–1000)</label><input id="statN" type="number" min="100" max="1000" value="1000"></div>
-    <div><label>Min stats edge (pts, −99 = off)</label><input id="minEdge" type="number" step="0.5" value="0"></div>
-    <div><label>Stop after N losses (0 = off)</label><input id="cl" type="number" value="0"></div>
-    <div><label>Start balance (paper)</label><input id="start" type="number" value="10000"></div>
-  </div>
-</div>
-<datalist id="symlist"></datalist>
-
-<div class="row"><button id="go">Start</button><button id="reset">Reset</button></div>
-<div class="card" style="margin-top:10px"><div class="mu">Closed trades</div><div id="log"></div></div>
 
 <script>
 const $=id=>document.getElementById(id);
-const num=id=>Math.max(0,parseFloat($(id).value)||0);
 const PUB='wss://api.derivws.com/trading/v1/options/ws/public';
-/* Symbol list verified against Deriv's live active_symbols on the public feed. */
+const SCAN_CONC=6, REQ_TIMEOUT=12000, MIN_SCORE=55, AUTO_SEC=60, CANDLES=200, MIN_CANDLES=60;
+const MKT_NAMES={synthetic_index:'Synthetics',forex:'Forex',indices:'Indices',commodities:'Commodities',cryptocurrency:'Crypto'};
+const TF_LABEL={'60':'1m','300':'5m','900':'15m','1800':'30m','3600':'1h'};
+
+/* ---------- indicators ---------- */
+function emaArr(v,p){ const k=2/(p+1),out=new Array(v.length); for(let i=0;i<v.length;i++)out[i]=i?v[i]*k+out[i-1]*(1-k):v[i]; return out; }
+function rsiArr(c,p){
+  const out=new Array(c.length).fill(50); if(c.length<=p)return out;
+  let g=0,l=0; for(let i=1;i<=p;i++){const d=c[i]-c[i-1]; if(d>0)g+=d;else l-=d}
+  let ag=g/p,al=l/p;
+  const val=()=>al===0?(ag===0?50:100):ag===0?0:100-100/(1+ag/al);
+  out[p]=val();
+  for(let i=p+1;i<c.length;i++){const d=c[i]-c[i-1]; ag=(ag*(p-1)+(d>0?d:0))/p; al=(al*(p-1)+(d<0?-d:0))/p; out[i]=val();}
+  return out;
+}
+function atrArr(c,p){
+  const out=new Array(c.length).fill(0); let a=0;
+  for(let i=0;i<c.length;i++){
+    const pc=i?c[i-1].close:c[i].open;
+    const t=Math.max(c[i].high-c[i].low,Math.abs(c[i].high-pc),Math.abs(c[i].low-pc));
+    a=i===0?t:(a*(p-1)+t)/p; out[i]=a;
+  }
+  return out;
+}
+function macdArr(c){ const e12=emaArr(c,12),e26=emaArr(c,26); const m=e12.map((v,i)=>v-e26[i]); const s=emaArr(m,9); return m.map((v,i)=>v-s[i]); }
+function crossed(f,s,up,look){ look=look||3; for(let i=Math.max(1,f.length-look);i<f.length;i++){ if(up?(f[i-1]<=s[i-1]&&f[i]>s[i]):(f[i-1]>=s[i-1]&&f[i]<s[i]))return true; } return false; }
+
+function cleanCandles(candles){
+  const out=[];
+  if(!Array.isArray(candles))return out;
+  for(const k of candles){
+    if(!k)continue;
+    const o=+k.open,h=+k.high,l=+k.low,c=+k.close;
+    if(Number.isFinite(o)&&Number.isFinite(h)&&Number.isFinite(l)&&Number.isFinite(c)&&c>0)out.push({open:o,high:h,low:l,close:c});
+  }
+  return out;
+}
+function levelsFor(side,entry,atr,opt){
+  const risk=opt.slMult*atr, rew=opt.rr*risk;
+  return side==='BUY'?{tp:entry+rew,sl:entry-risk}:{tp:entry-rew,sl:entry+risk};
+}
+/* score both sides; signal only when best side >= opt.minScore */
+function analyze(candles,opt){
+  const cs=cleanCandles(candles);
+  if(cs.length<MIN_CANDLES)return null;
+  const c=cs.map(k=>k.close), n=c.length, last=c[n-1];
+  const e9=emaArr(c,9), e21=emaArr(c,21), rsi=rsiArr(c,14), atr=atrArr(cs,14), hist=macdArr(c);
+  const e9v=e9[n-1], e21v=e21[n-1], rv=rsi[n-1], av=atr[n-1], hv=hist[n-1], hp=hist[n-2];
+  const upX=crossed(e9,e21,true,3), dnX=crossed(e9,e21,false,3);
+  let bs=0,ss=0; const br=[],sr=[];
+  if(e9v>e21v){bs+=35;br.push('EMA9 above EMA21')}
+  if(last>e9v){bs+=20;br.push('price above EMA9')}
+  if(rv>80){bs+=5;br.push('RSI '+rv.toFixed(0)+' overbought')} else if(rv>=55){bs+=20;br.push('RSI '+rv.toFixed(0)+' strong')} else if(rv>=50){bs+=12;br.push('RSI '+rv.toFixed(0)+' above 50')}
+  if(hv>0){bs+=15;br.push('MACD above signal line')} else if(hv>hp){bs+=6;br.push('MACD rising')}
+  if(upX){bs+=10;br.push('fresh EMA cross up')}
+  if(e9v<e21v){ss+=35;sr.push('EMA9 below EMA21')}
+  if(last<e9v){ss+=20;sr.push('price below EMA9')}
+  if(rv<20){ss+=5;sr.push('RSI '+rv.toFixed(0)+' oversold')} else if(rv<=45){ss+=20;sr.push('RSI '+rv.toFixed(0)+' weak')} else if(rv<=50){ss+=12;sr.push('RSI '+rv.toFixed(0)+' below 50')}
+  if(hv<0){ss+=15;sr.push('MACD below signal line')} else if(hv<hp){ss+=6;sr.push('MACD falling')}
+  if(dnX){ss+=10;sr.push('fresh EMA cross down')}
+  const score=Math.min(100,Math.round(Math.max(bs,ss)));
+  const hasRange=av>0;
+  let side=null;
+  if(hasRange&&bs>=ss&&bs>=opt.minScore)side='BUY';
+  else if(hasRange&&ss>bs&&ss>=opt.minScore)side='SELL';
+  return {side:side,score:score,entry:last,rsi:rv,atr:av,ema9:e9v,ema21:e21v,reasons:side?(side==='BUY'?br:sr):(bs>=ss?br:sr),hasRange:hasRange,closes:c};
+}
+
+/* ---------- state ---------- */
+function opt(){ return {rr:+$('rr').value||2, slMult:+$('slx').value||1, minScore:MIN_SCORE}; }
+function decOf(pip){ const p=+pip; if(!(p>0))return 2; return p>=1?Math.min(8,Math.round(p)):Math.min(8,Math.max(0,Math.round(-Math.log(p)/Math.LN10))); }
+function fmtPx(q,pip){ return (+q).toFixed(decOf(pip)); }
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function hms(t){ const d=new Date(t),p=x=>String(x).padStart(2,'0'); return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+function tfLabel(g){ return TF_LABEL[g]||(g+'s'); }
+function normSym(a){
+  const sym=a.underlying_symbol||a.symbol||'';
+  const name=a.underlying_symbol_name||a.display_name||sym;
+  const open=a.exchange_is_open!==0&&a.exchange_is_open!==false&&+a.is_trading_suspended!==1;
+  return {sym:sym,name:name,market:a.market||'other',open:open,pip:+a.pip_size||0};
+}
+
+let ws=null, scanning=false, catalog=null, reqSeq=0, retryTimer=null, nextScanAt=0, tickTimer=null;
+const S={pend:{}, rows:{}, sigs:{}, scanned:0, total:0, doneN:0, errors:0, lastScan:0, done:false, scanTf:60};
+
+function setStatus(txt,cls){ const st=$('status'); if(st)st.textContent=txt; const d=$('dot'); if(d)d.className='dot '+(cls||''); }
+function scheduleRetry(ms){ if(retryTimer)clearTimeout(retryTimer); retryTimer=setTimeout(()=>{ retryTimer=null; if(!scanning)scan(); }, ms||4000); }
+
+function connect(){
+  return new Promise((res,rej)=>{
+    let sock;
+    try{sock=new WebSocket(PUB)}catch(e){rej(new Error('WebSocket not available'));return}
+    let settled=false;
+    const to=setTimeout(()=>{ if(!settled){settled=true; try{sock.close()}catch(_){}; rej(new Error('connection timeout'));} },10000);
+    sock.onopen=()=>{ if(settled)return; settled=true; clearTimeout(to); ws=sock; res(sock); };
+    sock.onerror=()=>{ if(settled)return; settled=true; clearTimeout(to); try{sock.close()}catch(_){}; rej(new Error('connection failed')); };
+    sock.onmessage=e=>{ let m; try{m=JSON.parse(e.data)}catch(_){return} if(ws===sock)onMsg(m); };
+    sock.onclose=()=>{ if(ws!==sock)return; ws=null; onClose(); };
+  });
+}
+function dropSock(){ if(ws){ const s=ws; ws=null; s.onclose=null; s.onmessage=null; try{s.close()}catch(_){}} }
+function failPend(msg){ for(const k in S.pend){ const p=S.pend[k]; clearTimeout(p.t); delete S.pend[k]; p.rej(new Error(msg)); } }
+function ask(sock,msg,timeout){
+  return new Promise((res,rej)=>{
+    const id=++reqSeq;
+    const t=setTimeout(()=>{ if(S.pend[id]){delete S.pend[id]; rej(new Error('no reply'));} }, timeout||REQ_TIMEOUT);
+    S.pend[id]={res:res,rej:rej,t:t};
+    try{ sock.send(JSON.stringify(Object.assign({},msg,{req_id:id}))); }
+    catch(e){ clearTimeout(t); delete S.pend[id]; rej(new Error('send failed')); }
+  });
+}
+function onMsg(m){
+  if(m.req_id&&S.pend[m.req_id]){
+    const p=S.pend[m.req_id]; clearTimeout(p.t); delete S.pend[m.req_id];
+    if(m.error)p.rej(new Error(m.error.message||m.error.code||'Deriv error')); else p.res(m);
+    return;
+  }
+  if(m.error)return;
+  if(m.tick)onTick(m.tick);
+}
+function onClose(){
+  failPend('feed lost');
+  setStatus('Feed lost — reconnecting…','err');
+  scheduleRetry(4000);
+}
+
+/* ---------- live TP/SL tracking ---------- */
+function checkHit(s){
+  if(s.hit)return;
+  const p=s.last;
+  if(s.side==='BUY'){ if(p>=s.tp)s.hit='TP'; else if(p<=s.sl)s.hit='SL'; }
+  else { if(p<=s.tp)s.hit='TP'; else if(p>=s.sl)s.hit='SL'; }
+}
+function barPct(s){
+  const lo=s.side==='BUY'?s.sl:s.tp, hi=s.side==='BUY'?s.tp:s.sl;
+  return Math.max(0,Math.min(100,100*(s.last-lo)/((hi-lo)||1)));
+}
+function onTick(t){
+  const sym=t.symbol, s=S.sigs[sym]; if(!s)return;
+  const q=+t.quote; if(!(q>0))return;
+  s.last=q;
+  checkHit(s);
+  updCard(s);
+  if(s.hit)renderSummary();
+}
+function updCard(s){
+  const stat=s.hit==='TP'?'hit-tp':s.hit==='SL'?'hit-sl':'active';
+  const l=$('live_'+s.sym); if(l)l.textContent=fmtPx(s.last,s.pip);
+  const st=$('st_'+s.sym); if(st)st.textContent=s.hit==='TP'?'TP HIT':s.hit==='SL'?'SL HIT':'ACTIVE';
+  const bar=$('bar_'+s.sym); if(bar)bar.style.width=(s.hit==='TP'?100:s.hit==='SL'?0:Math.round(barPct(s)))+'%';
+  const card=$('sig_'+s.sym); if(card)card.className='sig '+(s.side==='BUY'?'buy':'sell')+' '+stat;
+}
+
+/* ---------- scan ---------- */
+async function scan(){
+  if(scanning)return;
+  scanning=true;
+  if(retryTimer){clearTimeout(retryTimer);retryTimer=null}
+  dropSock();
+  failPend('rescan');
+  const btn=$('scanBtn'); if(btn){btn.textContent='Scanning…';btn.disabled=true}
+  S.sigs={}; S.rows={}; S.scanned=0; S.total=0; S.doneN=0; S.errors=0; S.done=false;
+  const tf=+$('tf').value||60; S.scanTf=tf;
+  setStatus('Connecting to Deriv public feed…','wait');
+  renderAll();
+  let sock;
+  try{ sock=await connect(); }
+  catch(e){ scanning=false; if(btn){btn.textContent='Scan all symbols';btn.disabled=false} setStatus('Feed unreachable — retrying…','err'); scheduleRetry(4000); return; }
+  try{
+    const as=await ask(sock,{active_symbols:'brief'});
+    if(ws!==sock)throw new Error('feed lost');
+    catalog=(as.active_symbols||[]).map(normSym).filter(x=>x.sym);
+    if(!catalog.length)throw new Error('empty symbol catalog');
+    buildMarkets();
+    const uni=catalog.filter(x=>x.open);
+    S.total=uni.length;
+    setStatus('Scanning 0/'+uni.length+' symbols · '+tfLabel(tf)+' candles…','wait');
+    await runQueue(sock,uni,tf);
+    if(ws!==sock)return;
+    finishScan(sock);
+  }catch(e){
+    if(ws===sock){ setStatus('Scan failed: '+e.message,'err'); scheduleRetry(5000); }
+  }finally{
+    scanning=false; if(btn){btn.textContent='Scan all symbols';btn.disabled=false}
+  }
+}
+async function runQueue(sock,uni,tf){
+  let i=0;
+  const work=async(info)=>{
+    try{
+      const h=await ask(sock,{ticks_history:info.sym,style:'candles',granularity:tf,count:CANDLES,end:'latest'});
+      if(ws===sock)onCandles(info,h);
+    }catch(e){
+      if(ws===sock){ S.errors++; S.rows[info.sym]={info:info,err:true,score:-1}; }
+    }
+    if(ws===sock){ S.doneN++; setStatus('Scanning '+S.doneN+'/'+S.total+' symbols · '+tfLabel(tf)+' candles…','wait'); }
+  };
+  const worker=async()=>{ while(i<uni.length&&ws===sock){ const info=uni[i++]; await work(info); } };
+  const all=[]; for(let k=0;k<SCAN_CONC;k++)all.push(worker());
+  await Promise.all(all);
+}
+function onCandles(info,h){
+  const pip=+h.pip_size||info.pip;
+  const res=analyze(h.candles,opt());
+  if(!res){ S.rows[info.sym]={info:info,err:'short',score:-1}; return; }
+  S.scanned++;
+  S.rows[info.sym]={info:info,price:res.entry,pip:pip,side:res.side,score:res.score,rsi:res.rsi,atr:res.atr,e9:res.ema9,e21:res.ema21,spark:res.closes.slice(-40),hasRange:res.hasRange};
+  if(res.side){
+    const lv=levelsFor(res.side,res.entry,res.atr,opt());
+    S.sigs[info.sym]={sym:info.sym,name:info.name,market:info.market,side:res.side,score:res.score,entry:res.entry,atr:res.atr,rsi:res.rsi,reasons:res.reasons,pip:pip,tp:lv.tp,sl:lv.sl,last:res.entry,hit:null,spark:res.closes.slice(-40),t:Date.now()};
+  }
+}
+function finishScan(sock){
+  S.done=true; S.lastScan=Date.now();
+  const syms=Object.keys(S.sigs);
+  for(const sym of syms)ask(sock,{ticks:sym,subscribe:1},8000).catch(()=>{});
+  nextScanAt=Date.now()+AUTO_SEC*1000;
+  setStatus('Scanned '+S.scanned+'/'+S.total+' symbols · '+syms.length+' signal'+(syms.length===1?'':'s')+(S.errors?' · '+S.errors+' unavailable':''),'ok');
+  renderAll();
+}
+
+/* ---------- render ---------- */
+function passMarket(m){ const f=$('mkt').value; return f==='all'||!f||m===f; }
+function sigList(){ return Object.keys(S.sigs).map(k=>S.sigs[k]).filter(s=>passMarket(s.market)).sort((a,b)=>b.score-a.score||a.sym.localeCompare(b.sym)); }
+function sparkSvg(vals,side){
+  const a=(vals||[]).slice(-40); if(a.length<2)return '';
+  let mn=Math.min.apply(null,a), mx=Math.max.apply(null,a); const r=(mx-mn)||1;
+  const pts=a.map((v,i)=>((i/(a.length-1))*100).toFixed(1)+','+(26-((v-mn)/r)*24).toFixed(1)).join(' ');
+  const c=side==='BUY'?'#2fc48d':side==='SELL'?'#ff5d6c':'#8b92a3';
+  return '<svg class="sp" viewBox="0 0 100 28" preserveAspectRatio="none"><polyline fill="none" stroke="'+c+'" stroke-width="1.6" points="'+pts+'"/></svg>';
+}
+function cardHtml(s){
+  const buy=s.side==='BUY';
+  const stat=s.hit==='TP'?'hit-tp':s.hit==='SL'?'hit-sl':'active';
+  const stt=s.hit==='TP'?'TP HIT':s.hit==='SL'?'SL HIT':'ACTIVE';
+  const o=opt();
+  return '<div class="sig '+(buy?'buy':'sell')+' '+stat+'" id="sig_'+s.sym+'">'+
+    '<div class="sh"><span class="badge '+(buy?'b-buy':'b-sell')+'">'+s.side+'</span><span class="nm">'+esc(s.name)+'</span><span class="code">'+esc(s.sym)+'</span><span class="stt" id="st_'+s.sym+'">'+stt+'</span></div>'+
+    '<div class="pxrow"><span class="pxv" id="live_'+s.sym+'">'+fmtPx(s.last,s.pip)+'</span><span class="mu">live</span>'+sparkSvg(s.spark,s.side)+'</div>'+
+    '<div class="lvl"><div><label>Entry</label><b id="en_'+s.sym+'">'+fmtPx(s.entry,s.pip)+'</b></div><div><label>Take profit</label><b class="pos" id="tp_'+s.sym+'">'+fmtPx(s.tp,s.pip)+'</b></div><div><label>Stop loss</label><b class="neg" id="sl_'+s.sym+'">'+fmtPx(s.sl,s.pip)+'</b></div></div>'+
+    '<div class="bar"><i id="bar_'+s.sym+'" style="width:'+Math.round(barPct(s))+'%"></i></div>'+
+    '<div class="meta"><span>Score <b>'+s.score+'</b>/100</span><span>TP 1:'+o.rr+'</span><span>SL '+o.slMult+'×ATR</span><span>RSI '+s.rsi.toFixed(0)+'</span><span>'+esc(s.reasons.slice(0,2).join(' · '))+'</span></div>'+
+  '</div>';
+}
+function renderSignals(){
+  const list=sigList(), box=$('signals'); if(!box)return;
+  box.innerHTML=list.map(cardHtml).join('');
+  const ns=$('noSig'); if(ns)ns.style.display=(S.done&&list.length===0)?'':'none';
+}
+function renderSummary(){
+  let sc=0; for(const k in S.rows){ const r=S.rows[k]; if(!r.err&&passMarket(r.info.market))sc++; }
+  const list=sigList(), buy=list.filter(s=>s.side==='BUY').length;
+  let tp=0,sl=0; for(const k in S.sigs){ const s=S.sigs[k]; if(passMarket(s.market)){ if(s.hit==='TP')tp++; else if(s.hit==='SL')sl++; } }
+  $('cScan').textContent=sc; $('cSig').textContent=list.length; $('cBuy').textContent=buy; $('cSell').textContent=list.length-buy;
+  $('cHit').textContent=tp+'/'+sl;
+  $('lastScan').textContent=S.lastScan?'Last scan '+hms(S.lastScan):'Not scanned yet';
+}
+function renderAllTbl(){
+  const card=$('allCard'), show=$('showAll').checked&&S.done;
+  if(!card)return;
+  card.style.display=show?'':'none';
+  if(!show){$('allTbl').innerHTML='';return}
+  const rows=Object.keys(S.rows).map(k=>S.rows[k]).filter(r=>passMarket(r.info.market)).sort((a,b)=>(b.score||-1)-(a.score||-1)||a.info.sym.localeCompare(b.info.sym));
+  let h='<tr><th>Symbol</th><th>Price</th><th>Signal</th><th>Score</th><th>RSI</th><th>Trend</th></tr>';
+  for(const r of rows){
+    const nm='<b>'+esc(r.info.sym)+'</b><div class="mu">'+esc(r.info.name)+'</div>';
+    if(r.err){ h+='<tr><td>'+nm+'</td><td colspan="5" class="mu">'+(r.err==='short'?'not enough candles':'unavailable')+'</td></tr>'; continue; }
+    const sg=r.side==='BUY'?'<span class="badge b-buy">BUY</span>':r.side==='SELL'?'<span class="badge b-sell">SELL</span>':'<span class="mu">HOLD</span>';
+    const tr=r.e9>r.e21?'<span class="pos">↑ up</span>':r.e9<r.e21?'<span class="neg">↓ down</span>':'<span class="mu">flat</span>';
+    h+='<tr><td>'+nm+'</td><td>'+fmtPx(r.price,r.pip)+'</td><td>'+sg+'</td><td>'+r.score+'</td><td>'+r.rsi.toFixed(0)+'</td><td>'+tr+'</td></tr>';
+  }
+  $('allTbl').innerHTML=h;
+}
+function updateCountdown(){
+  const el=$('countdown'); if(!el)return;
+  if(!S.done){el.textContent=scanning?'scanning…':'';return}
+  if(!$('auto').checked){el.textContent='auto off';return}
+  if(!nextScanAt){el.textContent='';return}
+  el.textContent='next scan in '+Math.max(0,Math.ceil((nextScanAt-Date.now())/1000))+'s';
+}
+function renderAll(){ renderSummary(); renderSignals(); renderAllTbl(); updateCountdown(); }
+function tick1s(){
+  updateCountdown();
+  if($('auto').checked&&S.done&&!scanning&&nextScanAt&&Date.now()>=nextScanAt)scan();
+}
+function buildMarkets(){
+  const el=$('mkt'); if(!el||!catalog||!catalog.length)return;
+  const cnt={}; let openN=0;
+  for(const x of catalog){ cnt[x.market]=(cnt[x.market]||0)+1; if(x.open)openN++; }
+  const cur=el.value||'all';
+  const order=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||String(a).localeCompare(String(b)));
+  let h='<option value="all">All markets ('+openN+' open)</option>';
+  for(const m of order)h+='<option value="'+esc(m)+'">'+esc(MKT_NAMES[m]||m)+' ('+cnt[m]+')</option>';
+  el.innerHTML=h;
+  el.value=(cur==='all'||cnt[cur])?cur:'all';
+}
+function rebuildSigs(){
+  const o=opt();
+  for(const k in S.sigs){
+    const s=S.sigs[k]; const lv=levelsFor(s.side,s.entry,s.atr,o);
+    s.tp=lv.tp; s.sl=lv.sl; s.hit=null; checkHit(s); updCard(s);
+  }
+  renderAll();
+}
+
+$('scanBtn').onclick=()=>scan();
+$('tf').onchange=()=>scan();
+$('mkt').onchange=()=>renderAll();
+$('rr').onchange=rebuildSigs;
+$('slx').onchange=rebuildSigs;
+$('showAll').onchange=()=>renderAll();
+$('auto').onchange=()=>{ if($('auto').checked)nextScanAt=Date.now()+AUTO_SEC*1000; updateCountdown(); };
+window.addEventListener('error',e=>{ const st=$('status'); if(st)st.textContent='Error: '+e.message; });
+tickTimer=setInterval(tick1s,1000);
+scan();
+</script>
+</body>
+</html>
