@@ -21,7 +21,7 @@ h1{font-size:18px;margin:0}
 .chip.buy b{color:#3fe08f}.chip.sell b{color:#ff7b87}
 .grid2{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 label{font-size:11px;color:var(--mu);display:block}
-select,input[type=number]{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:7px 6px;font-size:14px}
+select,input[type=text],input[type=password],input[type=number]{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:7px 6px;font-size:14px}
 button{flex:1;border:0;border-radius:8px;padding:11px;font-weight:700;font-size:14px;color:#fff;background:var(--ok)}
 button:disabled{opacity:.6}
 .ck{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);flex:0 0 auto;white-space:nowrap}
@@ -58,6 +58,7 @@ table.tg th,table.tg td{text-align:left;padding:4px 4px;border-bottom:1px solid 
 table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var(--card)}
 .note b{font-size:13px}
 .note .mu{margin-top:4px;line-height:1.45}
+.tg-ok{color:var(--ok)}.tg-err{color:var(--dn)}
 </style>
 </head>
 <body>
@@ -90,6 +91,20 @@ table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var
     <label class="ck"><input type="checkbox" id="showAll"> Show all scanned symbols</label>
     <span class="mu" id="lastScan">Not scanned yet</span>
   </div>
+</div>
+
+<div class="card">
+  <div class="row"><b style="font-size:13px">Telegram alerts</b><span class="mu" id="tgState">off</span></div>
+  <div class="grid2">
+    <div><label>Bot token (BotFather)</label><input type="password" id="tgToken" placeholder="123456789:AA..." autocomplete="off" spellcheck="false"></div>
+    <div><label>Channel chat ID</label><input type="text" id="tgChannel" placeholder="@mychannel or -100..." autocomplete="off" spellcheck="false"></div>
+    <div><label>Group chat ID</label><input type="text" id="tgGroup" placeholder="-100... or @mygroup" autocomplete="off" spellcheck="false"></div>
+    <div><label>&nbsp;</label><label class="ck" style="padding:7px 0"><input type="checkbox" id="tgAuto"> Auto-send signals</label></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="tgTest" style="background:#2a7de1">Save &amp; send test</button>
+  </div>
+  <div class="mu" id="tgMsg" style="margin-top:6px">Token and chat IDs are saved only in this browser (localStorage), never in the page. The bot must be an admin of the channel and a member of the group. With auto-send on, each scan sends new signals (entry, TP, SL) and a follow-up when TP or SL is hit.</div>
 </div>
 
 <div id="signals"></div>
@@ -249,9 +264,10 @@ function onTick(t){
   const sym=t.symbol, s=S.sigs[sym]; if(!s)return;
   const q=+t.quote; if(!(q>0))return;
   s.last=q;
+  const before=s.hit;
   checkHit(s);
   updCard(s);
-  if(s.hit)renderSummary();
+  if(s.hit){ renderSummary(); if(!before)tgDispatchOutcome(s); }
 }
 function updCard(s){
   const stat=s.hit==='TP'?'hit-tp':s.hit==='SL'?'hit-sl':'active';
@@ -259,6 +275,104 @@ function updCard(s){
   const st=$('st_'+s.sym); if(st)st.textContent=s.hit==='TP'?'TP HIT':s.hit==='SL'?'SL HIT':'ACTIVE';
   const bar=$('bar_'+s.sym); if(bar)bar.style.width=(s.hit==='TP'?100:s.hit==='SL'?0:Math.round(barPct(s)))+'%';
   const card=$('sig_'+s.sym); if(card)card.className='sig '+(s.side==='BUY'?'buy':'sell')+' '+stat;
+}
+
+/* ---------- telegram ---------- */
+const TG_API='https://api.telegram.org/bot', TG_KEY='deriv_sig_tg_v1', TG_GAP=650, TG_RESEND_MS=45*60000, TG_MAX=8;
+let tgQueue=[], tgBusy=false, tgStat=null;
+const tgSent={};
+const tgEsc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function tgCfg(){
+  const token=($('tgToken').value||'').trim();
+  const ch=($('tgChannel').value||'').trim(), gr=($('tgGroup').value||'').trim();
+  const chats=[]; if(ch)chats.push(ch); if(gr&&gr!==ch)chats.push(gr);
+  return {token:token, chats:chats, auto:$('tgAuto').checked};
+}
+function tgReady(){ const c=tgCfg(); return !!c.token&&c.chats.length>0; }
+function tgSave(){
+  try{ localStorage.setItem(TG_KEY,JSON.stringify({token:$('tgToken').value||'',ch:$('tgChannel').value||'',gr:$('tgGroup').value||'',auto:$('tgAuto').checked})); }catch(_){}
+}
+function tgLoad(){
+  try{
+    const j=JSON.parse(localStorage.getItem(TG_KEY)||'null');
+    if(j){ $('tgToken').value=j.token||''; $('tgChannel').value=j.ch||''; $('tgGroup').value=j.gr||''; $('tgAuto').checked=!!j.auto; }
+  }catch(_){}
+}
+function tgUi(){ const el=$('tgState'); if(el)el.textContent=(tgCfg().auto&&tgReady())?'auto-send on':'off'; }
+function tgSet(msg,cls){ const m=$('tgMsg'); if(m){ m.textContent=msg; m.className='mu'+(cls==='ok'?' tg-ok':cls==='err'?' tg-err':''); } }
+/* form-encoded POST is a CORS simple request (no preflight) and Telegram answers with ACAO:* */
+function tgSendText(text){
+  const cfg=tgCfg();
+  if(!cfg.token||!cfg.chats.length)return Promise.resolve({ok:0,fail:0,last:'add a bot token and a chat ID'});
+  let ok=0,fail=0,last='';
+  const one=chat=>new Promise(res=>{
+    let done=false;
+    const fin=(o,f,d)=>{ if(done)return; done=true; ok+=o; fail+=f; if(d)last=d; res(); };
+    const data='chat_id='+encodeURIComponent(chat)+'&text='+encodeURIComponent(text)+'&parse_mode=HTML&disable_web_page_preview=true';
+    const tm=setTimeout(()=>fin(0,1,'telegram timeout'),12000);
+    fetch(TG_API+cfg.token+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data})
+      .then(r=>r.json().catch(()=>null).then(j=>{ clearTimeout(tm); if(r.ok&&j&&j.ok)fin(1,0,''); else fin(0,1,(j&&j.description)||('HTTP '+r.status)); }))
+      .catch(e=>{ clearTimeout(tm); fin(0,1,(e&&e.message)||'network error'); });
+  });
+  return cfg.chats.reduce((p,c)=>p.then(()=>one(c)),Promise.resolve()).then(()=>({ok:ok,fail:fail,last:last}));
+}
+function tgAlertHtml(s,tf){
+  const o=opt(), L=[];
+  L.push('<b>'+s.side+' '+tgEsc(s.name)+'</b> ('+tgEsc(s.sym)+')');
+  L.push('Entry: <code>'+fmtPx(s.entry,s.pip)+'</code>');
+  L.push('Take profit: <code>'+fmtPx(s.tp,s.pip)+'</code>');
+  L.push('Stop loss: <code>'+fmtPx(s.sl,s.pip)+'</code>');
+  L.push('Score '+s.score+'/100 · RSI '+s.rsi.toFixed(0)+' · '+tfLabel(tf)+' timeframe');
+  L.push('TP 1:'+o.rr+' · SL '+o.slMult+'×ATR'+(s.reasons&&s.reasons.length?' · '+tgEsc(s.reasons.slice(0,3).join(' · ')):''));
+  L.push('Signal '+hms(s.t)+' · Deriv public feed · not financial advice');
+  return L.join('\n');
+}
+function tgOutcomeHtml(s,tf){
+  return '<b>'+(s.hit==='TP'?'TAKE PROFIT HIT':'STOP LOSS HIT')+'</b>\n'+s.side+' '+tgEsc(s.name)+' ('+tgEsc(s.sym)+')\nEntry: <code>'+fmtPx(s.entry,s.pip)+'</code> · TP: <code>'+fmtPx(s.tp,s.pip)+'</code> · SL: <code>'+fmtPx(s.sl,s.pip)+'</code>\nLast: <code>'+fmtPx(s.last,s.pip)+'</code> · '+tfLabel(tf)+' · '+hms(Date.now());
+}
+function tgEnqueue(text){ tgQueue.push(text); if(!tgBusy)tgRun(); }
+async function tgRun(){
+  tgBusy=true;
+  if(!tgStat)tgStat={ok:0,fail:0,last:''};
+  while(tgQueue.length){
+    const t=tgQueue.shift();
+    const r=await tgSendText(t);
+    tgStat.ok+=r.ok; tgStat.fail+=r.fail; if(r.last)tgStat.last=r.last;
+    if(tgQueue.length)await new Promise(res=>{ setTimeout(res,TG_GAP); });
+  }
+  tgBusy=false;
+  const st=tgStat; tgStat=null;
+  if(st.ok||st.fail)tgSet('Telegram: '+st.ok+' sent'+(st.fail?' · '+st.fail+' failed'+(st.last?' ('+st.last+')':''):''), st.fail?'err':'ok');
+}
+function tgDispatchSigs(tf){
+  const cfg=tgCfg(); if(!cfg.auto||!tgReady())return;
+  const now=Date.now();
+  const list=Object.keys(S.sigs).map(k=>S.sigs[k]).sort((a,b)=>b.score-a.score||a.sym.localeCompare(b.sym));
+  let n=0;
+  for(const s of list){
+    if(n>=TG_MAX)break;
+    const k=s.sym+'|'+s.side+'|'+tf, t=tgSent[k];
+    if(t&&now-t<TG_RESEND_MS)continue;
+    tgSent[k]=now; n++;
+    tgEnqueue(tgAlertHtml(s,tf));
+  }
+}
+function tgDispatchOutcome(s){
+  const cfg=tgCfg(); if(!cfg.auto||!tgReady())return;
+  const tf=S.scanTf;
+  const k=s.sym+'|'+s.side+'|'+s.hit+'|'+tf+'|'+fmtPx(s.entry,s.pip);
+  if(tgSent[k])return;
+  tgSent[k]=Date.now();
+  tgEnqueue(tgOutcomeHtml(s,tf));
+}
+async function tgTest(){
+  tgSave(); tgUi();
+  const cfg=tgCfg();
+  if(!cfg.token||!cfg.chats.length){ tgSet('Enter a bot token and at least one chat ID (channel or group).','err'); return; }
+  tgSet('Sending test…','');
+  const res=await tgSendText('<b>Deriv Signal Scanner</b>\nTest message '+hms(Date.now())+'. Signals will arrive here as BUY/SELL with entry, take profit and stop loss.');
+  if(res.fail===0)tgSet('Test sent to '+res.ok+' chat'+(res.ok===1?'':'s')+'.','ok');
+  else tgSet('Sent '+res.ok+', failed '+res.fail+(res.last?' — '+res.last:''),'err');
 }
 
 /* ---------- scan ---------- */
@@ -327,6 +441,7 @@ function finishScan(sock){
   nextScanAt=Date.now()+AUTO_SEC*1000;
   setStatus('Scanned '+S.scanned+'/'+S.total+' symbols · '+syms.length+' signal'+(syms.length===1?'':'s')+(S.errors?' · '+S.errors+' unavailable':''),'ok');
   renderAll();
+  tgDispatchSigs(S.scanTf);
 }
 
 /* ---------- render ---------- */
@@ -420,6 +535,12 @@ $('rr').onchange=rebuildSigs;
 $('slx').onchange=rebuildSigs;
 $('showAll').onchange=()=>renderAll();
 $('auto').onchange=()=>{ if($('auto').checked)nextScanAt=Date.now()+AUTO_SEC*1000; updateCountdown(); };
+$('tgTest').onclick=tgTest;
+['tgToken','tgChannel','tgGroup','tgAuto'].forEach(id=>{
+  $(id).oninput=()=>{ tgSave(); tgUi(); };
+  $(id).onchange=()=>{ tgSave(); tgUi(); };
+});
+tgLoad(); tgUi();
 window.addEventListener('error',e=>{ const st=$('status'); if(st)st.textContent='Error: '+e.message; });
 tickTimer=setInterval(tick1s,1000);
 scan();
