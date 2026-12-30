@@ -78,7 +78,7 @@ table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var
 
 <div class="card">
   <div class="grid2">
-    <div><label>Timeframe</label><select id="tf"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option></select></div>
+    <div><label>Timeframe</label><select id="tf"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900" selected>15 minutes</option><option value="1800">30 minutes</option><option value="3600">1 hour</option></select></div>
     <div><label>Market</label><select id="mkt"><option value="all">All markets</option></select></div>
     <div><label>Risk : reward (TP)</label><select id="rr"><option value="1">1 : 1</option><option value="1.5">1 : 1.5</option><option value="2" selected>1 : 2</option><option value="3">1 : 3</option></select></div>
     <div><label>Stop loss distance</label><select id="slx"><option value="0.75">0.75 × ATR</option><option value="1" selected>1 × ATR</option><option value="1.5">1.5 × ATR</option><option value="2">2 × ATR</option></select></div>
@@ -119,7 +119,7 @@ table.tg th{color:var(--mu);font-weight:600;position:sticky;top:0;background:var
 
 <div class="card note">
   <b>How signals are built</b>
-  <div class="mu">Last 200 candles of the chosen timeframe. <b>BUY</b> needs EMA 9 above EMA 21, MACD histogram above zero, RSI(14) between 52 and 78, and a <b>fresh trigger</b> within the last 2 candles: EMA 9/21 cross up, MACD histogram flipping positive, or close breaking the prior 20-bar high. <b>SELL</b> is the mirror (EMA 9 below 21, histogram below zero, RSI 22–48, cross down / flip negative / 20-bar low break). Score: trend +25, close vs EMA 9 +15, RSI 52–70 +20 (70–78 +10), histogram +25 (+5 while expanding), cross +10, MACD flip +5, breakout +10 (SELL mirrored). A signal needs a score of 65+ and the full trigger set; weaker setups show HOLD in the all-symbols table. Entry = last close; stop loss = 1 × ATR(14) (or the chosen multiple); take profit = R:R × stop distance. The page shows the top signals by score (default 10; change with “Signals shown”); live ticks and TP HIT / SL HIT tracking run on the top 10 signals overall to stay well inside the Deriv feed's subscription limit. Signals are a mechanical indicator reading, not a prediction, and nothing here is financial advice — synthetic indices are generated and can move against any signal.</div>
+  <div class="mu">Last 200 candles of the chosen timeframe (default 15 minutes). <b>BUY</b> needs EMA 9 above EMA 21, MACD histogram above zero, RSI(14) between 52 and 78, and a <b>fresh trigger</b> within the last 2 candles: EMA 9/21 cross up, MACD histogram flipping positive, or close breaking the prior 20-bar high. <b>SELL</b> is the mirror (EMA 9 below 21, histogram below zero, RSI 22–48, cross down / flip negative / 20-bar low break). Score: trend +25, close vs EMA 9 +15, RSI 52–70 +20 (70–78 +10), histogram +25 (+5 while expanding), cross +10, MACD flip +5, breakout +10 (SELL mirrored). A signal needs a score of 65+ and the full trigger set; weaker setups show HOLD in the all-symbols table. Entry = last close; stop loss = 1 × ATR(14) (or the chosen multiple); take profit = R:R × stop distance. The page shows the top signals by score (default 10; change with “Signals shown”); live ticks and TP HIT / SL HIT tracking run on the top 10 signals overall to stay well inside the Deriv feed's subscription limit. Signals are a mechanical indicator reading, not a prediction, and nothing here is financial advice — synthetic indices are generated and can move against any signal.</div>
 </div>
 
 <script>
@@ -218,7 +218,7 @@ function normSym(a){
 }
 
 let ws=null, scanning=false, catalog=null, reqSeq=0, retryTimer=null, nextScanAt=0, tickTimer=null;
-const S={pend:{}, rows:{}, sigs:{}, scanned:0, total:0, doneN:0, errors:0, lastScan:0, done:false, scanTf:60};
+const S={pend:{}, rows:{}, sigs:{}, scanned:0, total:0, doneN:0, errors:0, lastScan:0, done:false, scanTf:900};
 
 function setStatus(txt,cls){ const st=$('status'); if(st)st.textContent=txt; const d=$('dot'); if(d)d.className='dot '+(cls||''); }
 function scheduleRetry(ms){ if(retryTimer)clearTimeout(retryTimer); retryTimer=setTimeout(()=>{ retryTimer=null; if(!scanning)scan(); }, ms||4000); }
@@ -459,7 +459,6 @@ function finishScan(sock){
 function passMarket(m){ const f=$('mkt').value; return f==='all'||!f||m===f; }
 function allSigs(){ return Object.keys(S.sigs).map(k=>S.sigs[k]).sort((a,b)=>b.score-a.score||a.sym.localeCompare(b.sym)); }
 function capN(){ const v=+$('sigCap').value; return v>0?v:0; }
-function sigList(){ const f=allSigs().filter(s=>passMarket(s.market)), c=capN(); return c?f.slice(0,c):f; }
 function sparkSvg(vals,side){
   const a=(vals||[]).slice(-40); if(a.length<2)return '';
   let mn=Math.min.apply(null,a), mx=Math.max.apply(null,a); const r=(mx-mn)||1;
