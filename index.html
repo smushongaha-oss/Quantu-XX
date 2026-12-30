@@ -1,1 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deriv Over/Under Auto</title>
+<style>
+:root{--bg:#0e1014;--card:#171a21;--line:#272b35;--tx:#e8eaf0;--mu:#8b92a3;--up:#4c8dff;--dn:#ff5d6c;--ok:#2fc48d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif;padding:12px;max-width:620px;margin:auto}
+h1{font-size:17px;margin:0}
+.tag{color:#ffc857;font-size:12px;margin:2px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;padding:3px 0;gap:8px}
+.mu{color:var(--mu);font-size:12px}
+.big{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+label{font-size:11px;color:var(--mu);display:block}
+input,select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:6px;font-size:14px}
+button{flex:1;border-radius:8px;padding:11px;font-weight:700;font-size:14px;color:#fff;background:#333947;border:0}
+#go{background:var(--ok)}
+.pos{color:var(--up)}.neg{color:var(--dn)}
+#log{max-height:200px;overflow:auto;font-size:12px;font-variant-numeric:tabular-nums}
+.dg{display:inline-block;min-width:21px;text-align:center;margin:1px;padding:2px 0;border-radius:4px;background:#0b0f17;border:1px solid var(--line);font-variant-numeric:tabular-nums;font-weight:700}
+.dg.win{background:#12301f;border-color:#1f5c39;color:#3fe08f}
+.dg.last{outline:2px solid var(--up)}
+table.tg{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+table.tg th,table.tg td{text-align:left;padding:3px 4px;border-bottom:1px solid var(--line)}
+table.tg th{color:var(--mu);font-weight:600}
+.dsg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:4px 0 8px}
+.ds{text-align:center;background:#0b0f17;border:1px solid var(--line);border-radius:6px;padding:4px 0}
+.ds b{display:block;font-size:15px}
+.ds span{font-size:11px;color:var(--mu);font-variant-numeric:tabular-nums}
+.ds.hot{border-color:#1f5c39;background:#12301f}.ds.hot span{color:#3fe08f}
+.ds.cold{border-color:#6b2530;background:#2b1218}.ds.cold span{color:#ff5d6c}
+</style>
+</head>
+<body>
+<h1>Deriv Over/Under Auto</h1>
+<div class="tag" id="tag"></div>
 
+<div class="card">
+  <label>Mode</label><select id="mode"><option value="paper">Paper (no orders)</option><option value="demo">Deriv DEMO account</option><option value="real">Deriv LIVE account (real money)</option></select>
+  <div id="dbox" style="display:none;margin-top:8px">
+    <div class="grid">
+      <div><label>App ID (from developers.deriv.com – PAT app)</label><input id="app" autocomplete="off" placeholder="new App ID"></div>
+      <div style="grid-column:span 2"><label>API token (PAT, trade scope)</label><input id="pat" type="password" autocomplete="off" placeholder="paste token"></div>
+    </div>
+    <div class="mu" id="cost" style="margin-top:6px">Targets, tick duration and stake are in the settings below. Each trade shows the live payout from Deriv here after the first quote.</div>
+    <div class="row"><button id="closeAll">Close all Deriv trades</button></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row"><span class="mu" id="status">Stopped</span><span class="mu" id="quote">--</span></div>
+  <div class="big" id="float">0.00 USD</div>
+  <div class="row"><span>Balance</span><b id="bal">--</b></div>
+  <div class="row"><span>Equity</span><b id="eq">--</b></div>
+  <div class="mu" id="gate" style="margin-top:4px"></div>
+</div>
+
+<div class="card"><div class="mu">Open positions</div><div id="open"></div></div>
+
+<div class="card">
+  <div class="grid">
+    <div><label>Trades</label><b id="n">0</b></div>
+    <div><label>Wins / losses</label><b id="wl">0 / 0</b></div>
+    <div><label>Win rate</label><b id="wr">--</b></div>
+    <div><label>Net P/L</label><b id="net">0.00</b></div>
+    <div><label>Max drawdown</label><b id="dd">0.00</b></div>
+    <div><label>Staked</label><b id="sp">0.00</b></div>
+    <div><label>Skipped (stats filter)</label><b id="skip">0</b></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row"><span class="mu">Last digits (newest on the right)</span><span class="mu" id="digNow">digit --</span></div>
+  <div id="digStrip" style="margin:4px 0 8px"><span class="mu">waiting for ticks…</span></div>
+  <div class="mu" id="statHdr">Digit stats · last 1000 ticks (like dtrader's Last digit prediction: highest green, lowest red)</div>
+  <div id="digStat" class="dsg"></div>
+  <table class="tg" id="tg"></table>
+  <div class="mu" id="be" style="margin-top:8px"></div>
+</div>
+
+<div class="card" id="scanCard">
+  <div class="mu" id="scanHdr">Instrument scan · ranks watched symbols by stats edge, trades only the best</div>
+  <table class="tg" id="scanTbl"></table>
+</div>
+
+<div class="card">
+  <div class="grid">
+    <div><label>Scan symbols</label><select id="scan"><option value="1s">1s synthetics (8) – pick best</option><option value="off">Off – single symbol</option><option value="all">All tradable synthetics (19)</option></select></div>
+    <div><label>Symbol (used when Scan = Off)</label><input id="sym" list="symlist" value="1HZ10V" autocomplete="off" spellcheck="false"></div>
+    <div><label>Price source (paper)</label><select id="src"><option value="live">Deriv public feed (ticks)</option><option value="test">Random test digits</option></select></div>
+    <div><label>Side</label><select id="side"><option value="over">Over</option><option value="under">Under</option></select></div>
+    <div><label>Targets (e.g. 7,8)</label><input id="targets" value="7,8" autocomplete="off" spellcheck="false"></div>
+    <div><label>Duration (ticks)</label><input id="dur" type="number" min="1" max="10" step="1" value="1"></div>
+    <div><label>Stake (USD)</label><input id="stake" type="number" step="0.1" value="2"></div>
+    <div><label>Max open</label><input id="max" type="number" value="1"></div>
+    <div><label>Loss limit (USD)</label><input id="lim" type="number" value="50"></div>
+    <div><label>Profit target (USD, 0 = off)</label><input id="tpSess" type="number" step="0.1" value="0"></div>
+    <div><label>Cooldown (seconds)</label><input id="cd" type="number" step="0.5" value="0"></div>
+    <div><label>Target pick</label><select id="pick"><option value="stats">Stats: best recent edge (uses % table)</option><option value="rotate">Rotate through targets</option><option value="hot">Hottest (recent hits vs chance)</option><option value="first">First target only</option></select></div>
+    <div><label>Stats window (ticks, 100–1000)</label><input id="statN" type="number" min="100" max="1000" value="1000"></div>
+    <div><label>Min stats edge (pts, −99 = off)</label><input id="minEdge" type="number" step="0.5" value="0"></div>
+    <div><label>Stop after N losses (0 = off)</label><input id="cl" type="number" value="0"></div>
+    <div><label>Start balance (paper)</label><input id="start" type="number" value="10000"></div>
+  </div>
+</div>
+<datalist id="symlist"></datalist>
+
+<div class="row"><button id="go">Start</button><button id="reset">Reset</button></div>
+<div class="card" style="margin-top:10px"><div class="mu">Closed trades</div><div id="log"></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const num=id=>Math.max(0,parseFloat($(id).value)||0);
+const PUB='wss://api.derivws.com/trading/v1/options/ws/public';
+/* Symbol list verified against Deriv's live active_symbols on the public feed. */
